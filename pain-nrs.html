@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pain NRS Tracker — offline HTML</title>
+<style>
+  :root{
+    --bg:#f6f7fb;--card:#fff;--ink:#0f172a;--muted:#6b7280;--brand:#2563eb;--ok:#16a34a;--warn:#ca8a04;--bad:#dc2626;--ring:#dbeafe;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;color:var(--ink);background:linear-gradient(#f8fafc,#eef2ff)}
+  .container{max-width:980px;margin:0 auto;padding:16px}
+  header{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.8);backdrop-filter:blur(8px);border-bottom:1px solid #e5e7eb}
+  header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+  h1{font-size:clamp(20px,3vw,28px);margin:0}
+  .pill{display:inline-block;padding:.2rem .6rem;border-radius:999px;font-size:.75rem;border:1px solid #e5e7eb;background:#f8fafc;color:#111827}
+  .pill.ok{background:#ecfdf5;color:#065f46;border-color:#a7f3d0}
+  .pill.warn{background:#fffbeb;color:#854d0e;border-color:#fde68a}
+  .pill.bad{background:#fef2f2;color:#991b1b;border-color:#fecaca}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+  .card{background:var(--card);border:1px solid #e5e7eb;border-radius:16px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  label{font-size:.9rem;color:var(--muted)}
+  input[type="datetime-local"], input[type="text"], textarea{width:100%;padding:10px 12px;border:1px solid #e5e7eb;border-radius:12px;outline:none}
+  input:focus, textarea:focus{border-color:#93c5fd;box-shadow:0 0 0 4px var(--ring)}
+  button{appearance:none;border:1px solid #e5e7eb;background:#fff;padding:10px 14px;border-radius:12px;cursor:pointer}
+  button:hover{box-shadow:0 1px 6px rgba(0,0,0,.08)}
+  button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  button.ghost{background:transparent}
+  .grid{display:grid;gap:10px}
+  .score-grid{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:8px}
+  .score-grid button{padding:10px;border-radius:10px}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:10px;border-top:1px solid #eef2f7;text-align:left;font-size:.92rem}
+  th{color:#475569;font-weight:600;background:#fafbff}
+  .status{font-weight:600}
+  .status.done{color:var(--ok)}
+  .status.due{color:var(--warn)}
+  .status.soon{color:#334155}
+  .muted{color:var(--muted)}
+  .right{display:flex;gap:8px;align-items:center}
+  .two{display:grid;grid-template-columns:1fr;gap:12px}
+  @media(min-width:720px){.two{grid-template-columns:1.2fr .8fr}}
+  /* modal */
+  .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.3);backdrop-filter:blur(2px);padding:14px;z-index:50}
+  .modal.open{display:flex}
+  .modal > .panel{background:#fff;border-radius:16px;max-width:520px;width:100%;padding:16px;border:1px solid #e5e7eb;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+  .panel h3{margin:0 0 6px 0}
+  .small{font-size:.85rem}
+  .note{width:100%;min-height:70px}
+  .hint{font-size:.85rem;color:#475569}
+  .mb8{margin-bottom:8px}
+  .mb12{margin-bottom:12px}
+  .mb16{margin-bottom:16px}
+  .mt8{margin-top:8px}
+  .mt12{margin-top:12px}
+  .mt16{margin-top:16px}
+  .section-title{font-size:1.1rem;font-weight:700;margin:4px 0 10px}
+  .footer{font-size:.85rem;color:#64748b}
+  @media print {
+    header, .no-print {display:none !important}
+    body{background:#fff}
+    .card{box-shadow:none;border-color:#cbd5e1}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Pain NRS Tracker</h1>
+      <div id="progress" class="right small"></div>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <div id="setup" class="card">
+      <div class="section-title">Nieuw schema starten</div>
+      <p class="hint mb12">Eerst elk uur voor <b>6 uur</b>, daarna <b>1× per dag</b> gedurende <b>14 dagen</b>. Alles wordt lokaal opgeslagen (localStorage).</p>
+      <div class="row">
+        <label style="flex:1 1 260px">Startdatum & tijd<br>
+          <input id="startAt" type="datetime-local">
+        </label>
+        <button id="startBtn" class="primary">Start schema</button>
+        <button id="loadDemo" title="Vul een voorbeeld in">Demo</button>
+      </div>
+      <p class="hint mt12">Tip: laat deze pagina open voor herinneringen (browser-notificaties zijn optioneel en werken alleen terwijl de pagina open is).</p>
+    </div>
+
+    <div id="actions" class="row mt16 no-print" style="display:none">
+      <div class="card" style="flex:1 1 420px">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <div class="muted small">Schema gestart</div>
+            <div id="planStarted" style="font-weight:600"></div>
+          </div>
+          <div class="right">
+            <button id="exportCsv">Exporteer CSV</button>
+            <button id="resetBtn">Reset</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="flex:1 1 260px">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <div class="muted small">Meldingen</div>
+            <div class="small">Desktop-notificaties <span id="notiState" class="pill">uit</span></div>
+          </div>
+          <button id="enableNoti">Toestaan</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="dueCard" class="card mt16" style="display:none">
+      <div class="section-title">Verschuldigd & binnenkort</div>
+      <div id="dueList" class="grid"></div>
+    </div>
+
+    <div id="tableCard" class="card mt16" style="display:none">
+      <div class="section-title">Volledige planning</div>
+      <div class="two">
+        <div style="overflow:auto">
+          <table id="planTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>ID</th>
+                <th>Fase</</th>
+                <th>Gepland</th>
+                <th>Status</th>
+                <th>Score</th>
+                <th>Gelogd op</th>
+                <th>Notitie</th>
+                <th>Actie</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div>
+          <div class="section-title">Tips & notities</div>
+          <ul class="hint">
+            <li>Eerste 6 metingen: elk uur; daarna 14 dagen: 1× per dag op hetzelfde tijdstip.</li>
+            <li>Gebruik notities om medicatie, activiteit of triggers vast te leggen.</li>
+            <li>CSV exporteerbaar voor Excel/EPD.</li>
+            <li>Alle data blijft lokaal in uw browser.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer mt12">NRS (0–10): 0 = geen pijn, 10 = ergst denkbare pijn.</div>
+    </div>
+
+  </div>
+
+  <!-- Modal: due prompt -->
+  <div id="modal" class="modal" aria-hidden="true">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="muted small">NRS registreren</div>
+          <h3 id="modalTitle">Slot</h3>
+          <div id="modalWhen" class="muted small"></div>
+        </div>
+        <button id="closeModal" class="ghost">Sluiten</button>
+      </div>
+      <div class="mt12 small">Kies de pijnscore (0–10):</div>
+      <div class="score-grid mt8" id="scoreBtns"></div>
+      <label class="small mt12">Notitie (optioneel)
+        <textarea id="noteInput" class="note mt8" placeholder="Medicatie, activiteit, triggers..."></textarea>
+      </label>
+      <div class="row mt12" style="justify-content:flex-end">
+        <button id="saveBtn" class="primary">Opslaan</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const $ = (sel, el=document) => el.querySelector(sel);
+  const $$ = (sel, el=document) => Array.from(el.querySelectorAll(sel));
+  const pad = (n)=> String(n).padStart(2,'0');
+  const fmt = (d) => { const dt=new Date(d); return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}` };
+  const toInputVal = (d)=>{ const dt=new Date(d); dt.setMinutes(dt.getMinutes()-dt.getTimezoneOffset()); return dt.toISOString().slice(0,16) };
+  const fromInputVal = (v)=> new Date(v);
+
+  const storeKey = 'pain_nrs_plan_html_v1';
+  const load = ()=> { try{return JSON.parse(localStorage.getItem(storeKey)||'null')}catch{return null} };
+  const save = (plan)=> localStorage.setItem(storeKey, JSON.stringify(plan));
+
+  const makeSchedule = (start)=>{
+    const items=[]; const startMs=+start;
+    for(let h=1; h<=6; h++){
+      const t=new Date(startMs + h*60*60*1000);
+      items.push({id:`H${h}`, when:t.toISOString(), phase:'hourly', score:null, recordedAt:null, note:''});
+    }
+    for(let d=1; d<=14; d++){
+      const t=new Date(startMs + d*24*60*60*1000);
+      items.push({id:`D${d}`, when:t.toISOString(), phase:'daily', score:null, recordedAt:null, note:''});
+    }
+    return items;
+  };
+
+  // Elements
+  const startAt = $('#startAt');
+  const startBtn = $('#startBtn');
+  const loadDemo = $('#loadDemo');
+  const setupCard = $('#setup');
+  const actions = $('#actions');
+  const dueCard = $('#dueCard');
+  const dueList = $('#dueList');
+  const tableCard = $('#tableCard');
+  const planTableBody = $('#planTable tbody');
+  const progress = $('#progress');
+  const planStarted = $('#planStarted');
+  const exportCsvBtn = $('#exportCsv');
+  const resetBtn = $('#resetBtn');
+  const enableNoti = $('#enableNoti');
+  const notiState = $('#notiState');
+
+  // Modal
+  const modal = $('#modal');
+  const modalTitle = $('#modalTitle');
+  const modalWhen = $('#modalWhen');
+  const noteInput = $('#noteInput');
+  const saveBtn = $('#saveBtn');
+  const closeModal = $('#closeModal');
+
+  // Runtime state
+  let plan = load();
+  let activeId = null; // item being edited in modal
+  let tickId = null; // interval id
+  let timers = [];
+
+  // Initialize UI
+  startAt.value = toInputVal(new Date());
+
+  function setNotiBadge(){
+    if(!('Notification' in window)) { notiState.textContent='niet beschikbaar'; return; }
+    const p = Notification.permission;
+    notiState.textContent = (p==='granted') ? 'aan' : (p==='denied' ? 'geweigerd' : 'uit');
+    notiState.className = 'pill ' + (p==='granted' ? 'ok' : (p==='denied' ? 'bad' : ''));
+  }
+  setNotiBadge();
+
+  enableNoti.addEventListener('click', async ()=>{
+    if(!('Notification' in window)) return alert('Notificaties niet ondersteund in deze browser.');
+    try{ await Notification.requestPermission(); }catch{}
+    setNotiBadge();
+  });
+
+  function startPlan(date){
+    plan = { start: date.toISOString(), items: makeSchedule(date) };
+    save(plan);
+    renderAll();
+    scheduleReminders();
+  }
+
+  function scheduleReminders(){
+    timers.forEach(clearTimeout); timers=[];
+    if(!plan) return;
+    if(!('Notification' in window) || Notification.permission!=='granted') return;
+    const now=Date.now();
+    for(const it of plan.items){
+      if(it.score!=null) continue; const t=new Date(it.when).getTime(); if(t<=now) continue;
+      const delay = t - now; const id = setTimeout(()=>{
+        try{ new Notification('Pain NRS verschuldigd', { body:`Registreer slot ${it.id} (${fmt(it.when)})` }); }catch{}
+        // open modal for convenience
+        openModal(it.id);
+      }, Math.min(delay, 0x7FFFFFFF));
+      timers.push(id);
+    }
+  }
+
+  function recordScore(id, score, note){
+    const nowIso = new Date().toISOString();
+    plan.items = plan.items.map(it => it.id===id ? { ...it, score, note, recordedAt: nowIso } : it);
+    save(plan);
+    renderAll();
+  }
+
+  function resetPlan(){
+    if(!confirm('Dit wist het volledige schema en alle gegevens. Doorgaan?')) return;
+    localStorage.removeItem(storeKey);
+    plan=null; activeId=null; clearInterval(tickId); timers.forEach(clearTimeout); timers=[];
+    renderAll();
+  }
+
+  function exportCSV(){
+    const rows=[["Index","ID","Fase","Gepland","Score","GelogdOp","Notitie"], ...plan.items.map((it,i)=>[
+      i+1, it.id, it.phase, fmt(it.when), (it.score??''), it.recordedAt?fmt(it.recordedAt):'', (it.note||'').replaceAll('\n',' ')
+    ])];
+    const csv = rows.map(r=>r.map(c=>`"${String(c).replaceAll('"','""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download = `pain_nrs_${plan.start.slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(url);
+  }
+
+  function openModal(id){
+    activeId = id;
+    const it = plan.items.find(x=>x.id===id);
+    if(!it) return;
+    modalTitle.textContent = `Slot ${it.id}`;
+    modalWhen.textContent = `Gepland: ${fmt(it.when)}`;
+    noteInput.value = it.note || '';
+    // build score buttons
+    const scoreBtns = $('#scoreBtns'); scoreBtns.innerHTML='';
+    for(let i=0;i<=10;i++){
+      const b=document.createElement('button'); b.textContent=String(i);
+      b.addEventListener('click',()=>{ $('#saveBtn').dataset.score=String(i); $$('button', scoreBtns).forEach(x=>x.style.outline=''); b.style.outline='3px solid var(--ring)'; });
+      scoreBtns.appendChild(b);
+    }
+    $('#saveBtn').dataset.score='';
+    modal.classList.add('open');
+  }
+  function closeModalNow(){ modal.classList.remove('open'); activeId=null; }
+
+  // Render functions
+  function renderAll(){
+    const hasPlan = !!plan;
+    $('#actions').style.display = hasPlan? 'flex':'none';
+    $('#dueCard').style.display = hasPlan? 'block':'none';
+    $('#tableCard').style.display = hasPlan? 'block':'none';
+
+    if(!hasPlan){
+      setupCard.style.display='block';
+      progress.innerHTML='';
+      return;
+    }
+    setupCard.style.display='none';
+
+    planStarted.textContent = fmt(plan.start);
+
+    const total = plan.items.length; const done = plan.items.filter(it=>it.score!=null).length;
+    const due = plan.items.filter(it=>it.score==null && new Date(it.when).getTime()<=Date.now()).length;
+    progress.innerHTML = `<span class="pill">${done}/${total} gelogd</span> ${due>0?`<span class="pill warn">${due} verschuldigd</span>`:''}`;
+
+    // Due list (max 8)
+    const upcoming = plan.items.filter(it=>it.score==null).slice(0,8);
+    dueList.innerHTML = '';
+    if(upcoming.length===0){
+      const div=document.createElement('div'); div.className='muted'; div.textContent='Alles voltooid 🎉'; dueList.appendChild(div);
+    } else {
+      for(const it of upcoming){
+        const isDue = new Date(it.when).getTime() <= Date.now();
+        const wrap=document.createElement('div'); wrap.className='card';
+        wrap.innerHTML = `
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div class="right">
+              <span class="pill">${it.phase}</span>
+              ${isDue?'<span class="pill warn">due</span>':'<span class="pill">binnenkort</span>'}
+              <div style="font-weight:600">${fmt(it.when)}</div>
+            </div>
+            <div class="score-grid no-print">${Array.from({length:11}).map((_,i)=>`<button data-score="${i}" data-id="${it.id}">${i}</button>`).join('')}</div>
+          </div>`;
+        dueList.appendChild(wrap);
+      }
+      // attach listeners
+      $$('#dueList button[data-score]').forEach(b=>{
+        b.addEventListener('click',()=>{ openModal(b.dataset.id); $('#saveBtn').dataset.score=b.dataset.score; });
+      });
+    }
+
+    // Full table
+    planTableBody.innerHTML='';
+    plan.items.forEach((it,idx)=>{
+      const tr=document.createElement('tr');
+      const t = new Date(it.when).getTime();
+      const status = it.score!=null? 'done' : (t<=Date.now()? 'due':'soon');
+      tr.innerHTML = `
+        <td>${idx+1}</td>
+        <td>${it.id}</td>
+        <td>${it.phase}</td>
+        <td>${fmt(it.when)}</td>
+        <td class="status ${status}">${status==='done'?'geregistreerd':(status==='due'?'verschuldigd':'ingepland')}</td>
+        <td>${it.score==null?'':it.score}</td>
+        <td>${it.recordedAt?fmt(it.recordedAt):''}</td>
+        <td>${it.note?it.note.replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}</td>
+        <td class="no-print"><button data-id="${it.id}">${it.score==null?'Invullen':'Wijzigen'}</button></td>`;
+      planTableBody.appendChild(tr);
+    });
+    $$('#planTable tbody button[data-id]').forEach(b=> b.addEventListener('click',()=> openModal(b.dataset.id)));
+  }
+
+  // Handlers
+  startBtn.addEventListener('click', ()=>{
+    if(!startAt.value) return alert('Kies een startdatum en tijd.');
+    startPlan(fromInputVal(startAt.value));
+  });
+  loadDemo.addEventListener('click', ()=>{
+    const t=new Date(); t.setHours(t.getHours()-2); // demo: start 2 uur geleden
+    startAt.value = toInputVal(t);
+  });
+  exportCsvBtn.addEventListener('click', ()=> plan? exportCSV():null);
+  resetBtn.addEventListener('click', resetPlan);
+
+  saveBtn.addEventListener('click', ()=>{
+    if(!plan || !activeId) return;
+    const scoreStr = saveBtn.dataset.score || '';
+    if(scoreStr==='') return alert('Kies een score (0–10).');
+    const score = parseInt(scoreStr,10);
+    recordScore(activeId, score, noteInput.value.trim());
+    closeModalNow();
+  });
+  closeModal.addEventListener('click', closeModalNow);
+  modal.addEventListener('click', (e)=>{ if(e.target===modal) closeModalNow(); });
+
+  // Clock tick for UI freshness
+  function startTick(){ if(tickId) clearInterval(tickId); tickId = setInterval(()=> renderAll(), 60*1000); }
+
+  // Boot
+  if(plan){ renderAll(); scheduleReminders(); startTick(); }
+  else { renderAll(); }
+})();
+</script>
+</body>
+</html>
